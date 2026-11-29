@@ -398,6 +398,40 @@
         "https://t.me/harekrishnabatumi/2321",
         "https://t.me/harekrishnabatumi/2322"
       ]
+    },
+    {
+      "id": "2026-11-30-kirtan",
+      "date": "2026-11-30",
+      "title": "Прасад и киртан",
+      "category": "kirtan",
+      "start": "18:00",
+      "end": "20:00",
+      "place": "temple",
+      "status": "confirmed",
+      "note": "На этой неделе программа вторника проходит в понедельник.",
+      "program": [
+        [
+          "18:00",
+          "Прасад"
+        ],
+        [
+          "19:00",
+          "Киртан"
+        ]
+      ]
+    },
+    {
+      "id": "2026-12-01-tuesday",
+      "series": "tuesday",
+      "date": "2026-12-01",
+      "title": "Прасад и киртан",
+      "category": "kirtan",
+      "start": "16:00",
+      "end": "18:00",
+      "place": "temple",
+      "status": "moved",
+      "movedTo": "2026-11-30-kirtan",
+      "note": "На этой неделе программа переносится на понедельник, 30 ноября, 18:00."
     }
   ],
   "recordings": [],

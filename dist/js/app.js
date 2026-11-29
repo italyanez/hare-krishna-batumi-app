@@ -1,8 +1,8 @@
 // Точка входа: загрузка данных, маршрутизация по hash, шторки, копирование, Telegram.
-import { icon } from './icons.js?v=38';
-import { nowInBatumi, relativeDay } from './schedule.js?v=38';
-import { initTelegram, setBackButton, startParam, openLink, haptic, inTelegram } from './telegram.js?v=38';
-import * as V from './views.js?v=38';
+import { icon } from './icons.js?v=39';
+import { nowInBatumi, relativeDay } from './schedule.js?v=39';
+import { initTelegram, setBackButton, startParam, openLink, haptic, inTelegram } from './telegram.js?v=39';
+import * as V from './views.js?v=39';
 
 const CONTENT_URL = 'content.json';
 const CACHE_KEY = 'hkb-content-v3';
@@ -56,7 +56,7 @@ async function loadContent() {
 // Молитвы загружаются только при первом открытии раздела, чтобы не замедлять главную
 let prayersLoading = null;
 function loadPrayers() {
-  prayersLoading ||= fetch('prayers.json?v=38', { cache: 'no-cache' })
+  prayersLoading ||= fetch('prayers.json?v=39', { cache: 'no-cache' })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(data => { state.prayers = data; render({ keepScroll: true }); })
     .catch(() => { prayersLoading = null; main.innerHTML = V.errorView('https://iskcone.com/ru/bhajans'); });
@@ -66,7 +66,7 @@ function loadPrayers() {
 // Календарь подгружается в фоне: главная показывается сразу, карточка экадаши появляется, когда данные пришли
 let calendarLoading = null;
 function loadCalendar() {
-  calendarLoading ||= fetch('calendar.json?v=38', { cache: 'no-cache' })
+  calendarLoading ||= fetch('calendar.json?v=39', { cache: 'no-cache' })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(data => { state.calendar = data; render({ keepScroll: true }); })
     .catch(() => { calendarLoading = null; });
@@ -86,6 +86,9 @@ function loadBotSchedule() {
 }
 function applyBotSchedule(content, items) {
   const regular = Object.fromEntries(content.regular.map(r => [r.id, r]));
+  // Перенос, внесённый вручную в content.json, важнее данных бота за тот же день
+  const moved = new Set(content.events.filter(e => e.status === 'moved' && e.series).map(e => `${e.series}|${e.date}`));
+  items = items.filter(i => !moved.has(`${i.id}|${i.date}`));
   const fromBot = new Set(items.map(i => `${i.id}|${i.date}`));
   const events = content.events.filter(e => !e.fromBot && !fromBot.has(`${e.series}|${e.date}`));
   for (const i of items) {
