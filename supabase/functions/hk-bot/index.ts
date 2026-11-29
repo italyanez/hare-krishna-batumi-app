@@ -1087,6 +1087,13 @@ async function setPending(userId: number, v: string | null) {
   await sql`update hk_admins set pending = ${v} where user_id = ${userId}`;
 }
 const cleanName = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 60);
+// Имя лектора — короткая строка без вопросов, ссылок и переносов. Остальное — скорее вопрос или заметка.
+const notAName = (t: string) =>
+  /[?？]/.test(t) || /\n/.test(t) || /https?:|t\.me\/|@\w/.test(t) || t.length > 60 || t.trim().split(/\s+/).length > 6;
+const NOT_A_NAME = `🤔 Это не похоже на имя лектора, поэтому я ничего не сохранил.
+
+• Если это имя — нажмите «${"✏️ Лектор"}» и пришлите его коротко, например: <i>Дживанатх прабху</i>.
+• Если это вопрос — я бот и отвечать на вопросы не умею. Напишите, пожалуйста, ответственному за расписание.`;
 
 // ---------------- входящие сообщения ----------------
 async function onMessage(msg: any) {
@@ -1125,6 +1132,7 @@ async function onMessage(msg: any) {
   const pending = await getPending(user.id);
   if (pending && /^(be|ba|bn):/.test(pending)) return void (await onProgramText(chatId, user.id, pending, text));
   if (pending?.startsWith("wd:")) return void (await onWeekdayText(chatId, user.id, pending.slice(3), text));
+  if (notAName(text)) return void (await say(chatId, NOT_A_NAME, MENU));
   const name = cleanName(text);
   if (!name) return;
   const key = pending?.startsWith("lec:") ? pending.slice(4) : target;
