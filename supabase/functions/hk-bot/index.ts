@@ -676,16 +676,37 @@ const JAPA_ANNOUNCE = `🙏 Харе Кришна, дорогие друзья!
 Ссылку на Zoom будем присылать сюда, в канал, в 7:00 в день джапы.
 Берите чётки и присоединяйтесь! 📿`;
 const ANNOUNCE_KB = { inline_keyboard: [[{ text: "📅 Расписание", url: `${BOT_LINK}?startapp=schedule` }]] };
+// Постер «Hour of Power» лежит в мини-приложении (GitHub Pages)
+const JAPA_POSTER = APP_URL + "img/japa-poster.jpg";
+
+// Фото с подписью по ссылке; если фото не прошло — отправляем тем же текстом без фото
+async function photoOrText(chatId: string | number, photo: string, caption: string, kb: unknown) {
+  const r = await tg("sendPhoto", { chat_id: chatId, photo, caption, parse_mode: "HTML", reply_markup: kb });
+  if (r.ok) return r;
+  return await tg("sendMessage", { chat_id: chatId, text: caption, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: kb });
+}
+async function japaChannelPost(text: string, kb: unknown): Promise<Sent> {
+  if (!(await isLive())) return channelPost(null, text, kb);
+  const r = await photoOrText(CHANNEL, JAPA_POSTER, text, kb);
+  return r.ok ? { ok: true, message_id: r.result.message_id } : { ok: false, message_id: null, description: r.description };
+}
 
 // preview — только админам в личку, канал не трогаем
-async function toAdmins(text: string, kb: unknown) {
-  for (const a of await admins()) await say(a.chat_id, "👁 <b>Предпросмотр</b> — в канал это не ушло:\n\n" + text, kb).catch(() => {});
-  return { ok: true, preview: true };
+async function toAdmins(text: string, kb: unknown, photo?: string) {
+  const results: unknown[] = [];
+  for (const a of await admins()) {
+    if (photo) {
+      await say(a.chat_id, "👁 <b>Предпросмотр</b> — в канал это не ушло:").catch(() => {});
+      const r = await photoOrText(a.chat_id, photo, text, kb).catch((e) => ({ ok: false, description: String(e) }));
+      results.push({ ok: r.ok, photo: !!r.result?.photo, description: r.description });
+    } else await say(a.chat_id, "👁 <b>Предпросмотр</b> — в канал это не ушло:\n\n" + text, kb).catch(() => {});
+  }
+  return { ok: true, preview: true, results };
 }
 
 async function japaPost(key: string) {
   if (await done(`mj:${key}`)) return "already posted";
-  const res = await channelPost(null, JAPA_NOW, ZOOM_KB);
+  const res = await japaChannelPost(JAPA_NOW, ZOOM_KB);
   if (!res.ok) { await notifyAdmins(`⚠️ Не удалось отправить в канал ссылку на утреннюю джапу: ${esc(res.description ?? "ошибка")}`); return res.description; }
   await markDone(`mj:${key}`, res.message_id);
   return res.test ? "test" : "posted";
@@ -693,7 +714,7 @@ async function japaPost(key: string) {
 
 async function japaAnnounce() {
   if (await done("an:japa")) return { ok: false, reason: "already announced" };
-  const res = await channelPost(null, JAPA_ANNOUNCE, ANNOUNCE_KB);
+  const res = await japaChannelPost(JAPA_ANNOUNCE, ANNOUNCE_KB);
   if (res.ok) await markDone("an:japa", res.message_id);
   return { ...res, link: postLink(res.message_id) };
 }
@@ -1231,8 +1252,8 @@ Deno.serve(async (req) => {
       }
     }
     if (task === "remind") return Response.json(await remind());
-    if (task === "japa") return Response.json(url.searchParams.get("preview") === "1" ? await toAdmins(JAPA_NOW, ZOOM_KB) : { ok: false, reason: "only preview" });
-    if (task === "japaannounce") return Response.json(url.searchParams.get("preview") === "1" ? await toAdmins(JAPA_ANNOUNCE, ANNOUNCE_KB) : await japaAnnounce());
+    if (task === "japa") return Response.json(url.searchParams.get("preview") === "1" ? await toAdmins(JAPA_NOW, ZOOM_KB, JAPA_POSTER) : { ok: false, reason: "only preview" });
+    if (task === "japaannounce") return Response.json(url.searchParams.get("preview") === "1" ? await toAdmins(JAPA_ANNOUNCE, ANNOUNCE_KB, JAPA_POSTER) : await japaAnnounce());
     if (task === "setup") return Response.json(await setup());
     if (task === "festremind") return Response.json(await festRemind(url.searchParams.get("test") === "1"));
     if (req.method === "POST") {
