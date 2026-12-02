@@ -431,6 +431,14 @@ async function festRemind(test = false) {
 type Day = { day: string; cancelled: boolean; time: string | null; note: string | null };
 const WEEKDAY_START = "16:00";
 const WEEKDAY_BLOCKS = [{ t: "16:00", text: "Прасад 🍚", tag: "прасад" }, { t: "17:00", text: "Киртан 🎶", tag: "киртан" }];
+// Четверг: между прасадом и киртаном — обсуждение священных Писаний
+const THURSDAY_BLOCKS = [
+  { t: "16:00", text: "Прасад 🍚", tag: "прасад" },
+  { t: "17:00", text: "Обсуждение священных Писаний 📖", tag: "писания" },
+  { t: "18:00", text: "Киртан 🎶", tag: "киртан" },
+];
+const isThu = (key: string) => dateOf(key).getUTCDay() === 4;
+const weekdayTitle = (key: string) => (isThu(key) ? "Прасад, Писания и киртан" : "Прасад и киртан");
 const isWeekday = (key: string) => [2, 4].includes(dateOf(key).getUTCDay());
 const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -443,16 +451,16 @@ async function saveDay(key: string, patch: Partial<Day>) {
   await sql`insert into hk_days (day) values (${key}) on conflict (day) do nothing`;
   await sql`update hk_days set ${sql({ ...patch, updated_at: new Date().toISOString() } as any)} where day = ${key}`;
 }
-function weekdayBlocks(d: Day | null) {
+function weekdayBlocks(key: string, d: Day | null) {
   const shift = toMin(d?.time ?? WEEKDAY_START) - toMin(WEEKDAY_START);
-  return WEEKDAY_BLOCKS.map((b) => ({ ...b, t: fromMin(toMin(b.t) + shift) }));
+  return (isThu(key) ? THURSDAY_BLOCKS : WEEKDAY_BLOCKS).map((b) => ({ ...b, t: fromMin(toMin(b.t) + shift) }));
 }
 
 function weekdayCaption(key: string, d: Day | null) {
   const date = dateOf(key);
   const lines = ["🙏 Харе Кришна, дорогие друзья!", "", `Сегодня, ${WD_IN[date.getUTCDay()]} ${human(date)}, ждём вас в храме! 🌸`];
   if (d?.note) lines.push("", `✨ ${esc(d.note)}`);
-  for (const b of weekdayBlocks(d)) lines.push("", blockLine(b, null));
+  for (const b of weekdayBlocks(key, d)) lines.push("", blockLine(b, null));
   lines.push("", `📍 ул. Чайковского, 82 — <a href="${ADDRESS_LINK}">как добраться</a>`);
   return lines.join("\n");
 }
@@ -461,7 +469,7 @@ function weekdayPoster(key: string, d: Day | null): Poster {
   return {
     seed: Math.floor(date.getTime() / DAY), t1: "Прасад", t2: "и киртан",
     date: `${WD_FULL[date.getUTCDay()]}, ${human(date)} · ${d?.time ?? WEEKDAY_START}`,
-    acts: "прасад · киртан", note: d?.note ?? "",
+    acts: isThu(key) ? "прасад · Писания · киртан" : "прасад · киртан", note: d?.note ?? "",
   };
 }
 
@@ -572,9 +580,9 @@ async function programOn(key: string): Promise<Program | null> {
     const d = await getDay(key);
     const start = d?.time ?? WEEKDAY_START;
     return {
-      date: key, id: wd === 2 ? "tuesday" : "thursday", title: "Прасад и киртан", start, end: fromMin(toMin(start) + 120),
+      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key), start, end: fromMin(toMin(start) + (wd === 4 ? 180 : 120)),
       cancelled: !!d?.cancelled, confirmed: !!d || (await done(`wd:${key}`)), lecturer: null, note: d?.note ?? null,
-      program: weekdayBlocks(d).map((b) => [b.t, plain(b.text)]),
+      program: weekdayBlocks(key, d).map((b) => [b.t, plain(b.text)]),
     };
   }
   return null;
@@ -600,7 +608,7 @@ async function setSub(user: any, chatId: number, on: boolean) {
   await sql`insert into hk_subs (user_id, chat_id, name, username, active) values (${user.id}, ${chatId}, ${name}, ${user.username ?? null}, ${on})
     on conflict (user_id) do update set chat_id = excluded.chat_id, name = excluded.name, username = excluded.username, active = excluded.active, updated_at = now()`;
 }
-const SUB_TEXT = "🙏 Харе Кришна!\n\nЯ могу напоминать о программах храма в Батуми — за 2 часа до начала:\n• воскресенье — пир любви (киртан, лекция, прасад)\n• вторник и четверг — прасад и киртан\n\nЕсли программу отменят или перенесут, тоже сообщу.";
+const SUB_TEXT = "🙏 Харе Кришна!\n\nЯ могу напоминать о программах храма в Батуми — за 2 часа до начала:\n• воскресенье — пир любви (киртан, лекция, прасад)\n• вторник — прасад и киртан\n• четверг — прасад, обсуждение священных Писаний и киртан\n\nЕсли программу отменят или перенесут, тоже сообщу.";
 async function subKb(userId: number) {
   const on = await isSub(userId);
   return { inline_keyboard: [
@@ -642,7 +650,7 @@ async function personalReminders(now: Date) {
   await markDone(`rm:${key}`);
   const what = p.id === "sunday"
     ? `воскресная программа:\n${p.program.map(([t, s]) => `${t} — ${s.trim().replace(/[.\s]+$/, "")}`).join("\n")}`
-    : `прасад и киртан.`;
+    : p.id === "thursday" ? `прасад, обсуждение священных Писаний и киртан.` : `прасад и киртан.`;
   const sent = await notifySubs(
     `🔔 <b>Сегодня в ${p.start}</b> — ${esc(what)}${p.note ? `\n✨ ${esc(p.note)}` : ""}\n\n📍 ул. Чайковского, 82 — <a href="${ADDRESS_LINK}">как добраться</a>\n\nЖдём вас! Харе Кришна 🙏`,
     { inline_keyboard: [[{ text: "🔕 Больше не напоминать", callback_data: "unsub" }]] },
