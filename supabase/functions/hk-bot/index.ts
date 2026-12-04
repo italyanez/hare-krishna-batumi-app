@@ -148,7 +148,7 @@ async function targetSunday(): Promise<Date> {
 
 // ---------------- программа и текст поста ----------------
 const DEFAULT_BLOCKS: Block[] = [
-  { t: "13:00", text: "Час силы: совместная джапа-медитация.", tag: "джапа", off: true }, // по умолчанию без джапы, начало в 14:00
+  { t: "13:00", text: "Час силы: совместная джапа-медитация с Дживанатхом прабху.", tag: "джапа" }, // регулярно каждое воскресенье
   { t: "14:00", text: "Киртан 🎶", tag: "киртан" },
   { t: "15:00", text: "Лекция по философии сознания Кришны", tag: "лекция", lect: true },
   { t: "16:00", text: "Киртан 🎶", tag: "киртан" },
@@ -168,7 +168,7 @@ function blockLine(b: Block, lecturer: string | null) {
   return `${clock(b.t)} ${b.t} — ${esc(b.text)}${lect}`;
 }
 
-// Джапа: воскресенье с джапой начинается в 13:00, без джапы — в 14:00
+// Час силы (джапа) в 13:00 — регулярный пункт; выключить на неделю можно в «🗓 Программа»
 const isJapa = (b: Block) => b.tag === "джапа";
 const japaOn = (w: Week | null) => blocksOf(w).some((b) => isJapa(b) && !b.off);
 function withJapa(w: Week | null, on: boolean): Block[] {
@@ -793,7 +793,7 @@ async function remind() {
   if (w?.published_at || w?.skipped || w?.lecturer !== null && w?.lecturer !== undefined) return { ok: true, reason: "nothing to remind" };
   if (w?.reminded_at && Date.now() - Date.parse(w.reminded_at) < 3 * 3600 * 1000) return { ok: true, reason: "recently reminded" };
   await notifyAdmins(
-    `🔔 <b>Воскресенье, ${human(sunday)}</b>\n\n🎤 Кто читает лекцию? Нажмите имя или пришлите новое сообщением.\n🧘 Сейчас: <b>${japaOn(w) ? "с джапой, начало в 13:00" : "без джапы, начало в 14:00"}</b> — можно переключить кнопкой.\n\nАнонс уйдёт в канал в субботу в 14:00.`,
+    `🔔 <b>Воскресенье, ${human(sunday)}</b>\n\n🎤 Кто читает лекцию? Нажмите имя или пришлите новое сообщением.\n\nАнонс уйдёт в канал в субботу в 14:00.`,
     await lecturerKb(key, null, true),
   );
   await saveWeek(key, { reminded_at: new Date().toISOString() });
@@ -834,7 +834,7 @@ ${B.days} — отменить, перенести или дополнить п�
 ${B.fest} — ближайшие праздники и экадаши (для себя). Накануне особых дней 🔶 пришлю напоминание
 ${B.help} — эта подсказка
 
-🧘 Воскресенье бывает с джапой (начало в 13:00) и без неё (в 14:00) — переключается в карточке анонса.
+🧘 Каждое воскресенье начинается в 13:00 с Часа силы — совместной джапы с Дживанатхом прабху. Если в какое-то воскресенье его не будет, выключите пункт в «🗓 Программа».
 
 Ошиблись — просто выберите или пришлите другое имя. Если анонс уже вышел, изменения сразу обновят пост в канале.
 
@@ -851,18 +851,12 @@ async function recentLecturers(exclude: string | null, key: string): Promise<str
     .filter((n) => n !== exclude && bytes(`ln:${key}:${n}`) <= 64).slice(0, 4);
 }
 
-const japaRow = (key: string, on: boolean) => [
-  { text: on ? "✅ С джапой (13:00)" : "🧘 С джапой (13:00)", callback_data: `jp:${key}:1` },
-  { text: on ? "Без джапы (14:00)" : "✅ Без джапы (14:00)", callback_data: `jp:${key}:0` },
-];
-
 async function lecturerKb(key: string, current: string | null, withSkip = false) {
   const names = await recentLecturers(current, key);
   const rows: unknown[][] = [];
   for (let i = 0; i < names.length; i += 2) rows.push(names.slice(i, i + 2).map((n) => ({ text: `🎤 ${n}`, callback_data: `ln:${key}:${n}` })));
   rows.push([{ text: "✏️ Другое имя", callback_data: `set:${key}` }, { text: "🙅 Без имени", callback_data: `cl:${key}` }]);
   if (withSkip) {
-    rows.push(japaRow(key, japaOn(await getWeek(key))));
     rows.push([{ text: "⏸ Программы не будет", callback_data: `sk:${key}` }]);
   }
   return { inline_keyboard: rows };
@@ -891,7 +885,7 @@ async function cardData(key: string) {
     : w?.skipped ? "⏸ <b>Анонс НЕ будет опубликован</b>"
     : `🕑 Выйдет в субботу, ${human(new Date(sunday.getTime() - DAY))}, в 14:00`);
   head.push(w?.lecturer ? `🎤 Лекция: <b>${esc(w.lecturer)}</b>` : w?.lecturer === "" ? "🎤 Без имени лектора" : "🎤 Лектор пока не указан");
-  head.push(japaOn(w) ? "🧘 С джапой — начало в 13:00" : "🎶 Без джапы — начало в 14:00");
+  head.push(japaOn(w) ? "🧘 Час силы в 13:00" : "🎶 Без Часа силы — начало в 14:00");
   if (w?.blocks || w?.note) head.push("🗓 Программа на эту неделю изменена");
   const post = caption(sunday, w);
   let cap = head.join("\n") + "\n\n<i>Так анонс выйдет в канале:</i>\n\n" + post;
@@ -906,7 +900,6 @@ async function cardData(key: string) {
   if (w?.lecturer) r2.push({ text: "🙅 Без имени", callback_data: `cl:${key}` });
   else if (w?.prev_lecturer && bytes(`ln:${key}:${w.prev_lecturer}`) <= 64) r2.push({ text: `↩️ Вернуть: ${trunc(w.prev_lecturer, 18)}`, callback_data: `ln:${key}:${w.prev_lecturer}` });
   kb.push(r2);
-  kb.push(japaRow(key, japaOn(w)));
   kb.push([{ text: "🗓 Программа", callback_data: `pg:${key}` }]);
   if (!w?.published_at) kb.push([w?.skipped ? { text: "▶️ Всё-таки публиковать", callback_data: `sk:${key}` } : { text: "⏸ Не публиковать на этой неделе", callback_data: `sk:${key}` }]);
   const nav: unknown[] = [];
