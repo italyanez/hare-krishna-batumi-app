@@ -428,7 +428,7 @@ async function festRemind(test = false) {
 }
 
 // ---------------- вторник и четверг: прасад и киртан ----------------
-type Day = { day: string; cancelled: boolean; time: string | null; note: string | null };
+type Day = { day: string; cancelled: boolean; time: string | null; note: string | null; blocks?: Block[] | null }; // blocks — своя программа на этот день
 const WEEKDAY_START = "16:00";
 const WEEKDAY_BLOCKS = [{ t: "16:00", text: "Прасад 🍚", tag: "прасад" }, { t: "17:00", text: "Киртан 🎶", tag: "киртан" }];
 // Четверг: между прасадом и киртаном — обсуждение священных Писаний
@@ -444,7 +444,7 @@ const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h
 const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 
 async function getDay(key: string): Promise<Day | null> {
-  const r = await sql`select day::text as day, cancelled, time, note from hk_days where day = ${key}`;
+  const r = await sql`select day::text as day, cancelled, time, note, blocks from hk_days where day = ${key}`;
   return (r[0] as unknown as Day) ?? null;
 }
 async function saveDay(key: string, patch: Partial<Day>) {
@@ -452,6 +452,7 @@ async function saveDay(key: string, patch: Partial<Day>) {
   await sql`update hk_days set ${sql({ ...patch, updated_at: new Date().toISOString() } as any)} where day = ${key}`;
 }
 function weekdayBlocks(key: string, d: Day | null) {
+  if (Array.isArray(d?.blocks) && d.blocks.length) return sortBlocks(d.blocks.map((b) => ({ ...b })));
   const shift = toMin(d?.time ?? WEEKDAY_START) - toMin(WEEKDAY_START);
   return (isThu(key) ? THURSDAY_BLOCKS : WEEKDAY_BLOCKS).map((b) => ({ ...b, t: fromMin(toMin(b.t) + shift) }));
 }
@@ -468,7 +469,7 @@ function weekdayPoster(key: string, d: Day | null): Poster {
   const date = dateOf(key);
   return {
     seed: Math.floor(date.getTime() / DAY), t1: "Прасад", t2: "и киртан",
-    date: `${WD_FULL[date.getUTCDay()]}, ${human(date)} · ${d?.time ?? WEEKDAY_START}`,
+    date: `${WD_FULL[date.getUTCDay()]}, ${human(date)} · ${weekdayBlocks(key, d)[0]?.t ?? WEEKDAY_START}`,
     acts: isThu(key) ? "прасад · Писания · киртан" : "прасад · киртан", note: d?.note ?? "",
   };
 }
@@ -491,6 +492,35 @@ async function weekdayPost(key: string, force = false) {
   }
   await markDone(`wd:${key}`, r.message_id);
   return { ok: true, test: r.test ?? false };
+}
+
+// Изменение программы в день, когда пост уже вышел: обновить пост (афиша + подпись) и один раз сообщить в канале
+async function weekdayChange(key: string) {
+  const d = await getDay(key);
+  const row = (await sql`select message_id from hk_log where key = ${"wd:" + key}`)[0];
+  const out: Record<string, unknown> = {};
+  if (row?.message_id) {
+    const cap = weekdayCaption(key, d);
+    const png = await renderPoster(weekdayPoster(key, d));
+    const fd = new FormData();
+    fd.append("chat_id", CHANNEL);
+    fd.append("message_id", String(row.message_id));
+    fd.append("media", JSON.stringify({ type: "photo", media: "attach://img", caption: cap, parse_mode: "HTML" }));
+    fd.append("img", new Blob([png as BlobPart], { type: "image/png" }), "afisha.png");
+    fd.append("reply_markup", JSON.stringify(POST_KB));
+    const r = await (await fetch(`https://api.telegram.org/bot${TOKEN}/editMessageMedia`, { method: "POST", body: fd })).json();
+    out.edited = r.ok || String(r.description).includes("not modified");
+    if (!out.edited) out.editError = r.description;
+  }
+  if (await done(`dc:${key}`)) return { ...out, notice: "already sent" };
+  const date = dateOf(key);
+  const text = [`❗ <b>Изменение в сегодняшней программе</b>`, "",
+    `Харе Кришна, дорогие друзья! Сегодня, ${WD_IN[date.getUTCDay()]} ${human(date)}, программа в храме немного другая:`, "",
+    ...weekdayBlocks(key, d).map((b) => blockLine(b, null)), "",
+    `📍 ул. Чайковского, 82 — <a href="${ADDRESS_LINK}">как добраться</a>`, "", "Ждём вас! Харе Кришна 🙏"].join("\n");
+  const r = await channelPost(null, text);
+  if (r.ok) await markDone(`dc:${key}`, r.message_id);
+  return { ...out, notice: r.ok, link: postLink(r.message_id), error: r.description };
 }
 
 // Ближайшие вторники и четверги — для админов
@@ -578,11 +608,12 @@ async function programOn(key: string): Promise<Program | null> {
   }
   if (wd === 2 || wd === 4) {
     const d = await getDay(key);
-    const start = d?.time ?? WEEKDAY_START;
+    const bl = weekdayBlocks(key, d);
+    const start = d?.blocks?.length ? bl[0].t : d?.time ?? WEEKDAY_START;
     return {
-      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key), start, end: fromMin(toMin(start) + (wd === 4 ? 180 : 120)),
+      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key), start, end: d?.blocks?.length ? fromMin(toMin(bl[bl.length - 1].t) + 60) : fromMin(toMin(start) + (wd === 4 ? 180 : 120)),
       cancelled: !!d?.cancelled, confirmed: !!d || (await done(`wd:${key}`)), lecturer: null, note: d?.note ?? null,
-      program: weekdayBlocks(key, d).map((b) => [b.t, plain(b.text)]),
+      program: bl.map((b) => [b.t, plain(b.text)]),
     };
   }
   return null;
@@ -1245,6 +1276,7 @@ Deno.serve(async (req) => {
     }
     if (task && url.searchParams.get("key") !== (await cronKey())) return new Response("forbidden", { status: 403 });
     if (task === "tick") return Response.json(await tick());
+    if (task === "daychange") return Response.json(await weekdayChange(url.searchParams.get("day") ?? ymd(dayStart(nowTb()))));
     if (task === "weekday") return Response.json(await weekdayPost(url.searchParams.get("day") ?? ymd(dayStart(nowTb())), true));
     if (task === "publish") {
       try { return Response.json(await publish(url.searchParams.get("force") === "1")); } catch (e) {
