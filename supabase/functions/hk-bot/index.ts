@@ -438,7 +438,10 @@ const THURSDAY_BLOCKS = [
   { t: "18:00", text: "Киртан 🎶", tag: "киртан" },
 ];
 const isThu = (key: string) => dateOf(key).getUTCDay() === 4;
-const weekdayTitle = (key: string) => (isThu(key) ? "Прасад, Писания и киртан" : "Прасад и киртан");
+// Есть ли в этот день Писания (своя программа дня может их убрать или добавить)
+const hasScripture = (key: string, d: { blocks?: Block[] | null } | null) =>
+  Array.isArray(d?.blocks) && d.blocks.length ? d.blocks.some((b) => b.tag === "писания") : isThu(key);
+const weekdayTitle = (key: string, d: { blocks?: Block[] | null } | null = null) => (hasScripture(key, d) ? "Прасад, Писания и киртан" : "Прасад и киртан");
 const isWeekday = (key: string) => [2, 4].includes(dateOf(key).getUTCDay());
 const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -470,7 +473,7 @@ function weekdayPoster(key: string, d: Day | null): Poster {
   return {
     seed: Math.floor(date.getTime() / DAY), t1: "Прасад", t2: "и киртан",
     date: `${WD_FULL[date.getUTCDay()]}, ${human(date)} · ${weekdayBlocks(key, d)[0]?.t ?? WEEKDAY_START}`,
-    acts: isThu(key) ? "прасад · Писания · киртан" : "прасад · киртан", note: d?.note ?? "",
+    acts: hasScripture(key, d) ? "прасад · Писания · киртан" : "прасад · киртан", note: d?.note ?? "",
   };
 }
 
@@ -512,12 +515,17 @@ async function weekdayChange(key: string) {
     out.edited = r.ok || String(r.description).includes("not modified");
     if (!out.edited) out.editError = r.description;
   }
-  if (await done(`dc:${key}`)) return { ...out, notice: "already sent" };
   const date = dateOf(key);
   const text = [`❗ <b>Изменение в сегодняшней программе</b>`, "",
     `Харе Кришна, дорогие друзья! Сегодня, ${WD_IN[date.getUTCDay()]} ${human(date)}, программа в храме немного другая:`, "",
     ...weekdayBlocks(key, d).map((b) => blockLine(b, null)), "",
     `📍 ул. Чайковского, 82 — <a href="${ADDRESS_LINK}">как добраться</a>`, "", "Ждём вас! Харе Кришна 🙏"].join("\n");
+  // объявление уже выходило — правим его, а не шлём новое
+  const prev = (await sql`select message_id from hk_log where key = ${"dc:" + key}`)[0];
+  if (prev?.message_id) {
+    const e = await tg("editMessageText", { chat_id: CHANNEL, message_id: prev.message_id, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: POST_KB });
+    return { ...out, notice: e.ok ? "edited" : false, link: postLink(prev.message_id), error: e.description };
+  }
   const r = await channelPost(null, text);
   if (r.ok) await markDone(`dc:${key}`, r.message_id);
   return { ...out, notice: r.ok, link: postLink(r.message_id), error: r.description };
@@ -611,7 +619,7 @@ async function programOn(key: string): Promise<Program | null> {
     const bl = weekdayBlocks(key, d);
     const start = d?.blocks?.length ? bl[0].t : d?.time ?? WEEKDAY_START;
     return {
-      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key), start, end: d?.blocks?.length ? fromMin(toMin(bl[bl.length - 1].t) + 60) : fromMin(toMin(start) + (wd === 4 ? 180 : 120)),
+      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key, d), start, end: d?.blocks?.length ? fromMin(toMin(bl[bl.length - 1].t) + 60) : fromMin(toMin(start) + (wd === 4 ? 180 : 120)),
       cancelled: !!d?.cancelled, confirmed: !!d || (await done(`wd:${key}`)), lecturer: null, note: d?.note ?? null,
       program: bl.map((b) => [b.t, plain(b.text)]),
     };
