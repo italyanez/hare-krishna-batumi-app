@@ -724,7 +724,7 @@ const JAPA_ANNOUNCE = `🙏 Харе Кришна, дорогие друзья!
 Берите чётки и присоединяйтесь! 📿`;
 const ANNOUNCE_KB = { inline_keyboard: [[{ text: "📅 Расписание", url: `${BOT_LINK}?startapp=schedule` }]] };
 // Постер «Hour of Power» лежит в мини-приложении (GitHub Pages)
-const JAPA_POSTER = APP_URL + "img/japa-poster.jpg";
+const JAPA_POSTER = APP_URL + "img/japa-poster-ru.jpg";
 
 // Фото с подписью по ссылке; если фото не прошло — отправляем тем же текстом без фото
 async function photoOrText(chatId: string | number, photo: string, caption: string, kb: unknown) {
