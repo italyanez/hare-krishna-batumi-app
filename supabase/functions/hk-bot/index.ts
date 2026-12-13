@@ -700,9 +700,10 @@ async function personalReminders(now: Date) {
 // ---------------- утренняя джапа онлайн (Пн, Ср, Пт, Сб в 7:00) ----------------
 const JAPA_DAYS = [1, 3, 5, 6];
 const ZOOM_URL = "https://us06web.zoom.us/j/86753881803?pwd=cuq42WwqeioE5FjSUdRROdt06VzUpj.1";
+const JAPA_CHAT = "https://t.me/japabatumi";
 const ZOOM_KB = { inline_keyboard: [
   [{ text: "💻 Войти в Zoom", url: ZOOM_URL }],
-  [{ text: "📅 Расписание", url: `${BOT_LINK}?startapp=schedule` }],
+  [{ text: "💬 Чат по джапе", url: JAPA_CHAT }, { text: "📅 Расписание", url: `${BOT_LINK}?startapp=schedule` }],
 ] };
 const JAPA_NOW = `📿 <b>Утренняя джапа начинается!</b>
 
@@ -712,7 +713,9 @@ const JAPA_NOW = `📿 <b>Утренняя джапа начинается!</b>
 Идентификатор: 867 5388 1803
 Код доступа: Hare
 
-Или нажмите кнопку «Войти в Zoom» ниже 👇`;
+Или нажмите кнопку «Войти в Zoom» ниже 👇
+
+💬 <i>Делимся вдохновением и опытом джапы в нашем <a href="${JAPA_CHAT}">чате по джапе</a> — присоединяйтесь!</i>`;
 const JAPA_ANNOUNCE = `🙏 Харе Кришна, дорогие друзья!
 
 Теперь у нас есть <b>утренняя джапа онлайн</b>. Встречаем день святыми именами вместе с <b>Дживанатхом прабху</b>, учеником Шрилы Прабхупады.
