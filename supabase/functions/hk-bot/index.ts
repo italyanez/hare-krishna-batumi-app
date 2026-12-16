@@ -1137,7 +1137,7 @@ async function onProgramText(chatId: number, userId: number, pending: string, te
 
 // ---------------- доступ и состояние ----------------
 // Кроме админов канала, ботом могут управлять эти пользователи (username без @, в нижнем регистре)
-const EXTRA_USERS = ["radhaprandas", "salesmaker"];
+const EXTRA_USERS = ["radhaprandas", "salesmaker", "ac_psycholog"];
 async function isAdmin(userId: number, username?: string) {
   if (username && EXTRA_USERS.includes(username.toLowerCase())) return true;
   const r = await tg("getChatMember", { chat_id: CHANNEL, user_id: userId });
