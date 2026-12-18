@@ -1167,13 +1167,32 @@ function looksEnglish(t: string) {
   const lat = (t.match(LATIN) ?? []).length, cyr = (t.match(CYRILLIC) ?? []).length;
   return lat >= 6 && lat > cyr * 3;
 }
+// MyMemory: бесплатный публичный API без ключа (до ~5000 символов в день, до 500 символов за запрос).
+// Google Translate с серверов Supabase отвечает 429, поэтому не подходит.
+function chunks(text: string, max = 450): string[] {
+  const parts = text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text];
+  const out: string[] = [];
+  let cur = "";
+  for (const p of parts) {
+    if ((cur + p).length > max && cur) { out.push(cur); cur = ""; }
+    cur += p.length > max ? p.slice(0, max) : p;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
 async function translateToRu(text: string): Promise<string | null> {
-  const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + encodeURIComponent(text);
-  const r = await fetch(u);
-  if (!r.ok) throw new Error("translate " + r.status);
-  const j = await r.json();
-  if (j?.[2] !== "en") return null; // переводим только английский
-  const out = (j[0] as any[]).map((x) => x?.[0] ?? "").join("").trim();
+  const res: string[] = [];
+  for (const c of chunks(text)) {
+    if (!c.trim()) { res.push(c); continue; }
+    const r = await fetch("https://api.mymemory.translated.net/get?langpair=en|ru&q=" + encodeURIComponent(c.trim()));
+    const j = await r.json().catch(() => null);
+    const t = j?.responseData?.translatedText;
+    if (!r.ok || Number(j?.responseStatus) !== 200 || typeof t !== "string" || j?.quotaFinished) {
+      throw new Error("translate " + r.status + " " + (j?.responseDetails ?? ""));
+    }
+    res.push(t + (/\s$/.test(c) ? c.match(/\s+$/)![0] : ""));
+  }
+  const out = res.join("").trim();
   return out && out !== text.trim() ? out : null;
 }
 async function onGroupMessage(msg: any) {
