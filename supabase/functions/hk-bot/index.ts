@@ -1159,8 +1159,45 @@ const NOT_A_NAME = `🤔 Это не похоже на имя лектора, п
 • Если это имя — нажмите «${"✏️ Лектор"}» и пришлите его коротко, например: <i>Дживанатх прабху</i>.
 • Если это вопрос — я бот и отвечать на вопросы не умею. Напишите, пожалуйста, ответственному за расписание.`;
 
+// ---------------- автоперевод в группах ----------------
+// В группе, куда добавлен бот (админом — иначе Telegram не показывает ему сообщения),
+// каждое сообщение на английском получает ответ с переводом на русский.
+const LATIN = /[A-Za-z]/g, CYRILLIC = /[А-Яа-яЁё]/g;
+function looksEnglish(t: string) {
+  const lat = (t.match(LATIN) ?? []).length, cyr = (t.match(CYRILLIC) ?? []).length;
+  return lat >= 6 && lat > cyr * 3;
+}
+async function translateToRu(text: string): Promise<string | null> {
+  const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + encodeURIComponent(text);
+  const r = await fetch(u);
+  if (!r.ok) throw new Error("translate " + r.status);
+  const j = await r.json();
+  if (j?.[2] !== "en") return null; // переводим только английский
+  const out = (j[0] as any[]).map((x) => x?.[0] ?? "").join("").trim();
+  return out && out !== text.trim() ? out : null;
+}
+async function onGroupMessage(msg: any) {
+  const text: string = (msg.text ?? msg.caption ?? "").trim();
+  if (!text || text.startsWith("/") || msg.from?.is_bot || msg.is_automatic_forward || msg.via_bot) return;
+  if (text.length > 4000 || !looksEnglish(text)) return;
+  try {
+    const ru = await translateToRu(text);
+    if (!ru) return;
+    await tg("sendMessage", {
+      chat_id: msg.chat.id,
+      text: "🇷🇺 " + ru,
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+      link_preview_options: { is_disabled: true },
+      disable_notification: true,
+    });
+  } catch (e) {
+    console.error("translate failed", e); // в группу ошибки не пишем
+  }
+}
+
 // ---------------- входящие сообщения ----------------
 async function onMessage(msg: any) {
+  if (msg?.chat && (msg.chat.type === "group" || msg.chat.type === "supergroup")) return await onGroupMessage(msg);
   if (!msg?.chat || msg.chat.type !== "private" || typeof msg.text !== "string") return;
   const chatId = msg.chat.id as number;
   const user = msg.from;
