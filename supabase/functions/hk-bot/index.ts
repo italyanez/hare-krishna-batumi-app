@@ -429,11 +429,11 @@ async function festRemind(test = false) {
 
 // ---------------- вторник и четверг: прасад и киртан ----------------
 type Day = { day: string; cancelled: boolean; time: string | null; note: string | null; blocks?: Block[] | null }; // blocks — своя программа на этот день
-const WEEKDAY_START = "16:00";
-const WEEKDAY_BLOCKS = [{ t: "16:00", text: "Прасад 🍚", tag: "прасад" }, { t: "17:00", text: "Киртан 🎶", tag: "киртан" }];
+const WEEKDAY_START = "13:00";
+const WEEKDAY_BLOCKS = [{ t: "13:00", text: "Прасад 🍚", tag: "прасад" }, { t: "18:00", text: "Киртан 🎶", tag: "киртан" }];
 // Четверг: между прасадом и киртаном — обсуждение священных Писаний
 const THURSDAY_BLOCKS = [
-  { t: "16:00", text: "Прасад 🍚", tag: "прасад" },
+  { t: "13:00", text: "Прасад 🍚", tag: "прасад" },
   { t: "17:00", text: "Обсуждение священных Писаний 📖", tag: "писания" },
   { t: "18:00", text: "Киртан 🎶", tag: "киртан" },
 ];
@@ -544,7 +544,7 @@ const short = (key: string) => { const d = dateOf(key); return `${WD[d.getUTCDay
 
 async function showWeekdays(chatId: number, editMsgId?: number) {
   const days = nextWeekdays(4);
-  const lines = ["📅 <b>Вторник и четверг — прасад и киртан</b>", "<i>Обычно в 16:00. В день программы в 10:00 выходит пост в канале, подписчикам — напоминание за 2 часа.</i>", ""];
+  const lines = ["📅 <b>Вторник и четверг — прасад и киртан</b>", "<i>Обычно: прасад в 13:00, киртан в 18:00 (в четверг в 17:00 — Писания). В день программы в 10:00 выходит пост в канале, подписчикам — напоминание за 2 часа.</i>", ""];
   const kb: unknown[][] = [];
   for (const key of days) {
     const d = await getDay(key);
@@ -619,7 +619,7 @@ async function programOn(key: string): Promise<Program | null> {
     const bl = weekdayBlocks(key, d);
     const start = d?.blocks?.length ? bl[0].t : d?.time ?? WEEKDAY_START;
     return {
-      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key, d), start, end: d?.blocks?.length ? fromMin(toMin(bl[bl.length - 1].t) + 60) : fromMin(toMin(start) + (wd === 4 ? 180 : 120)),
+      date: key, id: wd === 2 ? "tuesday" : "thursday", title: weekdayTitle(key, d), start, end: fromMin(toMin(bl[bl.length - 1].t) + 60),
       cancelled: !!d?.cancelled, confirmed: !!d || (await done(`wd:${key}`)), lecturer: null, note: d?.note ?? null,
       program: bl.map((b) => [b.t, plain(b.text)]),
     };

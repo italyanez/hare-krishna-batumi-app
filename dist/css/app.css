@@ -294,7 +294,7 @@ details[open] > summary .disclosure-icon { transform: rotate(-90deg); }
 .week { padding: var(--space-2) var(--space-4); }
 .week-row { display: grid; grid-template-columns: 52px 86px 1fr; gap: var(--space-3); padding: 10px 0; align-items: baseline; }
 .week-row + .week-row { border-top: 1px solid var(--line); }
-.week-days { font-weight: 700; }
+.week-days { font-weight: 700; white-space: nowrap; }
 .week-time { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
 .week-title small { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .disclosure > .card { margin-top: var(--space-2); }
