@@ -1,9 +1,9 @@
 // Разметка экранов и шторок. Только чистые функции: данные → HTML-строка.
-import { icon } from './icons.js?v=47';
+import { icon } from './icons.js?v=48';
 import {
   STATUS, addDays, buildEvents, daysBetween, toMinutes, effectiveStatus, isLive, relativeDay, timeRange, calendarUrl,
   formatDayMonth, formatWeekdayShort, dayNumber, formatMonthShort,
-} from './schedule.js?v=47';
+} from './schedule.js?v=48';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ext = (url, label, cls = 'button button--secondary') =>
@@ -43,7 +43,7 @@ export function recent(ctx, days = 14) {
     .filter(e => e.date >= from && e.date <= ctx.now.date)
     .map(e => ({ ...e, state: effectiveStatus(e, ctx.now) }))
     .filter(e => e.state === 'completed' || (e.date < ctx.now.date && isOff(e)))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => b.date.localeCompare(a.date) || (toMinutes(b.start) ?? 0) - (toMinutes(a.start) ?? 0));
 }
 
 export function findEvent(ctx, id) {
