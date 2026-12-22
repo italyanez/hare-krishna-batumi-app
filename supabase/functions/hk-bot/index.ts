@@ -430,7 +430,7 @@ async function festRemind(test = false) {
 // ---------------- вторник и четверг: прасад и киртан ----------------
 type Day = { day: string; cancelled: boolean; time: string | null; note: string | null; blocks?: Block[] | null }; // blocks — своя программа на этот день
 const WEEKDAY_START = "13:00";
-const WEEKDAY_BLOCKS = [{ t: "13:00", text: "Прасад 🍚", tag: "прасад" }, { t: "18:00", text: "Киртан 🎶", tag: "киртан" }];
+const WEEKDAY_BLOCKS = [{ t: "13:00", text: "Прасад 🍚", tag: "прасад" }, { t: "17:00", text: "Киртан 🎶", tag: "киртан" }];
 // Четверг: между прасадом и киртаном — обсуждение священных Писаний
 const THURSDAY_BLOCKS = [
   { t: "13:00", text: "Прасад 🍚", tag: "прасад" },
@@ -544,7 +544,7 @@ const short = (key: string) => { const d = dateOf(key); return `${WD[d.getUTCDay
 
 async function showWeekdays(chatId: number, editMsgId?: number) {
   const days = nextWeekdays(4);
-  const lines = ["📅 <b>Вторник и четверг — прасад и киртан</b>", "<i>Обычно: прасад в 13:00, киртан в 18:00 (в четверг в 17:00 — Писания). В день программы в 10:00 выходит пост в канале, подписчикам — напоминание за 2 часа.</i>", ""];
+  const lines = ["📅 <b>Вторник и четверг — прасад и киртан</b>", "<i>Обычно: прасад в 13:00; киртан во вторник в 17:00, в четверг — Писания в 17:00 и киртан в 18:00. В день программы в 10:00 выходит пост в канале, подписчикам — напоминание за 2 часа.</i>", ""];
   const kb: unknown[][] = [];
   for (const key of days) {
     const d = await getDay(key);
