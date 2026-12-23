@@ -1161,30 +1161,37 @@ const NOT_A_NAME = `🤔 Это не похоже на имя лектора, п
 
 // ---------------- автоперевод в группах ----------------
 // В группе, куда добавлен бот (админом — иначе Telegram не показывает ему сообщения),
-// каждое сообщение на английском получает ответ с переводом на русский.
+// сообщение на английском получает ответ с переводом на русский, а на русском — на английский.
 const LATIN = /[A-Za-z]/g, CYRILLIC = /[А-Яа-яЁё]/g;
-function looksEnglish(t: string) {
+type Lang = "en" | "ru";
+function detectLang(text: string): Lang | null {
+  const t = text.replace(/https?:\/\/\S+|t\.me\/\S+|@\w+/g, " "); // ссылки и ники языка не определяют
+  if (/[іїєґІЇЄҐ]/.test(t)) return null; // украинский
   const lat = (t.match(LATIN) ?? []).length, cyr = (t.match(CYRILLIC) ?? []).length;
-  return lat >= 6 && lat > cyr * 3;
+  if (lat >= 6 && lat > cyr * 3) return "en";
+  if (cyr >= 6 && cyr > lat) return "ru";
+  return null;
 }
 // MyMemory: бесплатный публичный API без ключа (до ~5000 символов в день, до 500 символов за запрос).
 // Google Translate с серверов Supabase отвечает 429, поэтому не подходит.
 function chunks(text: string, max = 450): string[] {
-  const parts = text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text];
+  const parts = (text.match(/[^.!?\n]+[.!?]*\s*|[.!?]+\s*|\n+/g) ?? [text])
+    .flatMap((p) => p.length > max ? p.match(new RegExp(`[\\s\\S]{1,${max}}(?:\\s|$)|[\\s\\S]{1,${max}}`, "g")) ?? [p] : [p]); // длинное предложение делим по пробелам
   const out: string[] = [];
   let cur = "";
   for (const p of parts) {
     if ((cur + p).length > max && cur) { out.push(cur); cur = ""; }
-    cur += p.length > max ? p.slice(0, max) : p;
+    cur += p;
   }
   if (cur.trim()) out.push(cur);
   return out;
 }
-async function translateToRu(text: string): Promise<string | null> {
+async function translate(text: string, from: Lang): Promise<string | null> {
+  const pair = from === "en" ? "en|ru" : "ru|en";
   const res: string[] = [];
   for (const c of chunks(text)) {
     if (!c.trim()) { res.push(c); continue; }
-    const r = await fetch("https://api.mymemory.translated.net/get?langpair=en|ru&q=" + encodeURIComponent(c.trim()));
+    const r = await fetch("https://api.mymemory.translated.net/get?langpair=" + encodeURIComponent(pair) + "&q=" + encodeURIComponent(c.trim()));
     const j = await r.json().catch(() => null);
     const t = j?.responseData?.translatedText;
     if (!r.ok || Number(j?.responseStatus) !== 200 || typeof t !== "string" || j?.quotaFinished) {
@@ -1198,13 +1205,14 @@ async function translateToRu(text: string): Promise<string | null> {
 async function onGroupMessage(msg: any) {
   const text: string = (msg.text ?? msg.caption ?? "").trim();
   if (!text || text.startsWith("/") || msg.from?.is_bot || msg.is_automatic_forward || msg.via_bot) return;
-  if (text.length > 4000 || !looksEnglish(text)) return;
+  const from = detectLang(text);
+  if (!from || text.length > 4000) return;
   try {
-    const ru = await translateToRu(text);
-    if (!ru) return;
+    const out = await translate(text, from);
+    if (!out) return;
     await tg("sendMessage", {
       chat_id: msg.chat.id,
-      text: "🇷🇺 " + ru,
+      text: ((from === "en" ? "🇷🇺 " : "🇬🇧 ") + out).slice(0, 4096),
       reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
       link_preview_options: { is_disabled: true },
       disable_notification: true,
