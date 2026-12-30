@@ -697,7 +697,7 @@ async function personalReminders(now: Date) {
   return `sent ${sent}`;
 }
 
-// ---------------- утренняя джапа онлайн (каждый день 6:00–8:00, пост в 6:00) ----------------
+// ---------------- утренняя джапа онлайн (каждый день 7:00–8:00, можно с 6:00; пост в 6:00) ----------------
 const JAPA_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const ZOOM_URL = "https://us06web.zoom.us/j/86753881803?pwd=cuq42WwqeioE5FjSUdRROdt06VzUpj.1";
 const JAPA_CHAT = "https://t.me/japabatumi";
@@ -705,8 +705,9 @@ const ZOOM_KB = { inline_keyboard: [
   [{ text: "💻 Войти в Zoom", url: ZOOM_URL }],
   [{ text: "💬 Чат по джапе", url: JAPA_CHAT }, { text: "📅 Расписание", url: `${BOT_LINK}?startapp=schedule` }],
 ] };
-const JAPA_NOW = `📿 УТРЕННЯЯ ДЖАПА
-каждый день · 6:00–8:00 · Zoom
+const JAPA_NOW = `📿 <b>УТРЕННЯЯ ДЖАПА с Дживанатхом прабху</b>
+<b>каждый день · 7:00–8:00 · Zoom</b>
+<i>кто встаёт раньше, может подключиться и с 6:00, просто почитать вместе</i>
 
 Начнём день со Святых Имен, вместе 🙏
 Один круг, просто послушать, или как угодно.
@@ -729,14 +730,14 @@ const JAPA_ANNOUNCE = `🙏 Харе Кришна, дорогие друзья!
 
 Теперь у нас есть <b>утренняя джапа онлайн</b>. Встречаем день святыми именами вместе.
 
-🕕 <b>6:00–8:00 по Батуми</b>
+🕖 <b>7:00–8:00 по Батуми</b>
 📅 Каждый день
 
 Ссылку на Zoom будем присылать сюда, в канал, каждый день в 6:00.
 Берите чётки и присоединяйтесь! 📿`;
 const ANNOUNCE_KB = { inline_keyboard: [[{ text: "📅 Расписание", url: `${BOT_LINK}?startapp=schedule` }]] };
 // Картинка утреннего поста лежит в мини-приложении (GitHub Pages)
-const JAPA_PHOTO = APP_URL + "img/japa-morning.jpg";
+const JAPA_PHOTO = APP_URL + "img/japa-family.jpg";
 
 // Фото с подписью по ссылке; если фото не прошло — отправляем тем же текстом без фото
 async function photoOrText(chatId: string | number, photo: string, caption: string, kb: unknown) {
