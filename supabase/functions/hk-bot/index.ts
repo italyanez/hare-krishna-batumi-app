@@ -776,6 +776,72 @@ async function japaAnnounce() {
   return { ...res, link: postLink(res.message_id) };
 }
 
+// ---------------- разовые посты к дате ----------------
+// Выходят в канал сами в указанный день и час (время Батуми); при сбое — повтор каждые 15 минут, до трёх часов.
+const ONCE_POSTS = [
+  {
+    id: "ekadashi-thanks", day: "2027-01-03", hour: 10,
+    text: `Харе Кришна, дорогие преданные! 🙏
+
+Поздравляем вас с Сапхала экадаши!
+
+В этот день хотим от всего сердца сказать вам спасибо. Без вас не было бы нашего храма, не было бы пиров, прасада и праздников, которые мы делаем вместе. Вы очень добры к нам. Спасибо, что поддерживаете храм и даёте нам возможность служить вам. Это большое служение! ❤️
+
+Если вы хотите присоединиться к преданным, которые поддерживают храм каждый месяц, это можно сделать в любое время. А особенно благоприятно — в экадаши, день Господа Хари. 🌸
+
+💳 Реквизиты для пожертвований
+
+🇬🇪 TBC Bank · GE26TB7567445064400018
+Получатель: RAJAN KAMLESH
+
+🇷🇺 Т-Банк · 2200 7021 1465 7518
+СБП: +7 920 697-39-55 · Любовь Степановна К.
+
+💠 USDT · только TRON (TRC20)
+TA3Lhf3YZpsGXq3Y5YVmZrL2N7Cc7G3aZz
+
+Все реквизиты с кнопками копирования:
+https://italyanez.github.io/hare-krishna-batumi-app/#donate
+
+Спасибо вам, дорогие преданные! Харе Кришна! 🙏`,
+  },
+];
+const NO_KB = { inline_keyboard: [] };
+const onceDue = (now: Date) => ONCE_POSTS.filter((p) =>
+  p.day === ymd(now) && now.getUTCHours() >= p.hour && now.getUTCHours() < p.hour + 3);
+
+async function oncePosts(now: Date) {
+  const out: string[] = [];
+  for (const p of onceDue(now)) {
+    const key = `op:${p.id}:${p.day}`;
+    if (await done(key)) { out.push(`${p.id}: already posted`); continue; }
+    const res = await channelPost(null, p.text, NO_KB);
+    if (!res.ok) {
+      await notifyAdmins(`⚠️ Не удалось опубликовать запланированный пост: ${esc(res.description ?? "ошибка")}`);
+      out.push(`${p.id}: ${res.description}`);
+      continue;
+    }
+    await markDone(key, res.message_id);
+    out.push(`${p.id}: ${res.test ? "test" : "posted"}`);
+  }
+  return out;
+}
+
+// Что запланировано; preview — образец админам в личку, канал не трогаем
+async function onceStatus(preview: boolean) {
+  const posts = [];
+  for (const p of ONCE_POSTS) {
+    const sent: unknown[] = [];
+    if (preview) for (const a of await admins()) {
+      await say(a.chat_id, `👁 <b>Предпросмотр</b> — в канал это выйдет ${human(dateOf(p.day))} в ${p.hour}:00:`).catch(() => {});
+      const r = await tg("sendMessage", { chat_id: a.chat_id, text: p.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: NO_KB });
+      sent.push({ ok: r.ok, description: r.description });
+    }
+    posts.push({ id: p.id, day: p.day, hour: p.hour, posted: await done(`op:${p.id}:${p.day}`), sent });
+  }
+  return { ok: true, now: nowTb().toISOString().slice(0, 16), live: await isLive(), posts };
+}
+
 // Раз в 15 минут (pg_cron): всё, что пора сделать
 async function tick() {
   const now = nowTb();
@@ -790,6 +856,7 @@ async function tick() {
   if ((wd === 2 || wd === 4) && h >= 10 && h < 13) await run("weekday", () => weekdayPost(today));
   if (h >= 18 && h < 21) await run("fest", () => festRemind());
   if (JAPA_DAYS.includes(wd) && h === 6 && now.getUTCMinutes() < 45) await run("japa", () => japaPost(today));
+  if (onceDue(now).length) await run("once", () => oncePosts(now));
   await run("personal", () => personalReminders(now));
   return { ok: true, at: now.toISOString().slice(0, 16), ...res };
 }
@@ -1369,6 +1436,7 @@ Deno.serve(async (req) => {
     if (task === "remind") return Response.json(await remind());
     if (task === "japa") return Response.json(url.searchParams.get("preview") === "1" ? await toAdmins(JAPA_NOW, ZOOM_KB, JAPA_PHOTO) : { ok: false, reason: "only preview" });
     if (task === "japaannounce") return Response.json(url.searchParams.get("preview") === "1" ? await toAdmins(JAPA_ANNOUNCE, ANNOUNCE_KB, JAPA_PHOTO) : await japaAnnounce());
+    if (task === "once") return Response.json(await onceStatus(url.searchParams.get("preview") === "1"));
     if (task === "setup") return Response.json(await setup());
     if (task === "festremind") return Response.json(await festRemind(url.searchParams.get("test") === "1"));
     if (req.method === "POST") {
